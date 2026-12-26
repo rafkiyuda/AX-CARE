@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import { contextNumbers, isVerified, splitNumbers } from "@/lib/ai";
+import { Icon } from "./icons";
 import { Modal } from "./ui";
 
 /** Renders text and greys out any number that is not in the context sent to the AI (PRD 8.5). */
@@ -29,7 +30,7 @@ export function AIFooter({ source, model, note, context }: { source: "gemini" | 
   const [show, setShow] = useState(false);
   return (
     <div className="row small" style={{ marginTop: 8 }}>
-      <span className="ai-label">✦ AI-generated</span>
+      <span className="ai-label"><Icon name="spark" size={12} /> AI-generated</span>
       <span className="muted tiny">{source === "gemini" ? `Gemini · ${model}` : "Template answer (rules + statistics)"}</span>
       {note && <span className="muted tiny">· {note}</span>}
       <span className="spacer" />

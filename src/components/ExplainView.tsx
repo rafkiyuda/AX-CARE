@@ -1,6 +1,7 @@
 "use client";
 import type { AIResult } from "@/lib/ai";
 import type { ExplainResult } from "@/lib/types";
+import { Icon } from "./icons";
 import { AIFooter, VText, useNums } from "./ai";
 
 export function ExplainView({ res }: { res: AIResult<ExplainResult> }) {
@@ -9,7 +10,7 @@ export function ExplainView({ res }: { res: AIResult<ExplainResult> }) {
   return (
     <div className="ai-box">
       <div className="row">
-        <b>✦ Alert explanation</b>
+        <b className="ico"><Icon name="spark" size={16} /> Alert explanation</b>
         <span className={`badge ${d.confidence === "high" ? "b-ok" : d.confidence === "medium" ? "b-check" : "b-grey"}`}>confidence: {d.confidence}</span>
       </div>
       <h4>Likely cause</h4>

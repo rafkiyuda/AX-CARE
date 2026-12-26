@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { alertHeadline, alertWhy } from "@/lib/plain";
 import { explainAlert, type AIResult } from "@/lib/ai";
 import { PEOPLE } from "@/lib/config";
 import { t } from "@/lib/i18n";
@@ -10,7 +11,8 @@ import { useUI } from "@/lib/ui";
 import type { Alert, ExplainResult, Severity } from "@/lib/types";
 import { SignalChart } from "@/components/charts";
 import { ExplainView } from "@/components/ExplainView";
-import { Card, Drawer, Gate, SevBadge, StationLink } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { Card, Drawer, Gate, SevBadge, cap, StationLink } from "@/components/ui";
 
 const SIGNAL_META: Record<string, { label: string; unit: string; domain: [number, number]; dec: number }> = {
   power: { label: "Laser power", unit: "%", domain: [94, 102], dec: 1 },
@@ -32,7 +34,9 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
   const meta = SIGNAL_META[a.signal];
   const th = sim.thresholds;
   const hist = histGlobal(st, sim).filter((p) => p.t >= sim.now - 12 * H);
-  const data = [...hist, ...st.samples.filter((_, i) => i % 30 === 0), st.current] as unknown as { t: number; [k: string]: number }[];
+  // in a time-lapse the one-second samples belong to an older station time, so leave them out
+  const lapsed = st.st - sim.now > 60_000;
+  const data = [...hist, ...(lapsed ? [] : st.samples.filter((s, i) => i % 30 === 0 && s.t > (hist[hist.length - 1]?.t ?? 0))), st.current] as unknown as { t: number; [k: string]: number }[];
   const bands =
     a.signal === "pgm"
       ? [{ from: th.pgmWarn, to: th.pgmCrit, kind: "warn" as const }, { from: th.pgmCrit, to: 100, kind: "crit" as const }]
@@ -57,11 +61,12 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
           <div className="row" style={{ gap: 8 }}>
             <SevBadge s={a.severity} />
             <span className="mono small muted">{a.id}</span>
-            <span className={`badge ${a.status === "resolved" ? "b-ok" : a.status === "acknowledged" ? "b-info" : "b-grey"}`}>{a.status}</span>
+            <span className={`badge ${a.status === "resolved" ? "b-ok" : a.status === "acknowledged" ? "b-info" : "b-grey"}`}>{cap(a.status)}</span>
           </div>
-          <h2 style={{ marginTop: 4 }}>
-            {a.title} · {a.stationId}
+          <h2 style={{ marginTop: 6 }}>
+            {a.stationId}: {alertHeadline(a)}
           </h2>
+          <div className="small muted">{a.title}</div>
         </div>
       }
       footer={
@@ -69,7 +74,7 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
           <button className="btn" disabled={a.status !== "open"} onClick={() => act((s) => acknowledge(s, s.alerts.find((x) => x.id === a.id)!))}>
             {t(sim.lang, "Acknowledge")}
           </button>
-          <select className="input" value={a.assignee ?? ""} disabled={a.status === "resolved"} onChange={(e) => act((s) => assign(s, s.alerts.find((x) => x.id === a.id)!, e.target.value))}>
+          <select className="input" style={{ width: 128 }} aria-label="Assign to" value={a.assignee ?? ""} disabled={a.status === "resolved"} onChange={(e) => act((s) => assign(s, s.alerts.find((x) => x.id === a.id)!, e.target.value))}>
             <option value="" disabled>
               {t(sim.lang, "Assign")}…
             </option>
@@ -85,7 +90,7 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
               ui.showToast(`${wo.id} created`);
             }}
           >
-            🛠 {a.workOrderId ? a.workOrderId : t(sim.lang, "Create work order")}
+            <Icon name="wrench" size={16} /> {a.workOrderId ? a.workOrderId : t(sim.lang, "Create work order")}
           </button>
           <span className="spacer" />
           <button
@@ -96,12 +101,19 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
               ui.showToast(`Resolved · ${av.h} h downtime avoided written to the value ledger`);
             }}
           >
-            ✓ {t(sim.lang, "Resolve")}
+            <Icon name="check" size={16} /> {t(sim.lang, "Resolve")}
           </button>
         </div>
       }
     >
-      <div className="grid g2" style={{ gap: 10 }}>
+      <div className="story" style={{ marginTop: 0 }}>
+        <b>Why it matters</b>
+        <p>{alertWhy(a)}</p>
+        <b style={{ marginTop: 10 }}>What to do</b>
+        <p>{a.action}</p>
+      </div>
+
+      <div className="grid g2" style={{ gap: 12, marginTop: 14 }}>
         <div>
           <div className="tiny muted">Rule triggered</div>
           <div className="mono small">{a.rule}</div>
@@ -128,13 +140,11 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
         <SignalChart data={data} dataKey={a.signal} label={`${meta.label} around the event (12 h)`} unit={meta.unit} domain={meta.domain} bands={bands} decimals={meta.dec} long height={150} />
       </div>
 
-      <h3 style={{ marginTop: 14 }}>Recommended action</h3>
-      <p style={{ margin: "4px 0" }}>{a.action}</p>
-      <h3 style={{ marginTop: 12 }}>Auto-actions taken</h3>
+      <h3 style={{ marginTop: 14 }}>What AX CARE already did</h3>
       {a.autoActions.length ? (
         <ul style={{ margin: "4px 0", paddingLeft: 18 }}>
           {a.autoActions.map((x, i) => (
-            <li key={i}>⚡ {x}</li>
+            <li key={i}>{x}</li>
           ))}
         </ul>
       ) : (
@@ -159,7 +169,7 @@ function AlertDrawer({ a, onClose }: { a: Alert; onClose: () => void }) {
             setBusy(false);
           }}
         >
-          ✦ {busy ? "Explaining…" : ai ? "Explain again" : "Explain this alert"}
+          <Icon name="spark" size={14} /> {busy ? "Explaining…" : ai ? "Explain again" : "Explain this alert"}
         </button>
       </div>
       {ai && (
@@ -210,7 +220,7 @@ function AlertsInner() {
         <div>
           <h1>{L("Alerts")}</h1>
           <div className="sub">
-            Rules + statistics run on the plant server · {counts.critical} critical · {counts.warning} warning · {counts.info} info open
+            Problems AX CARE found before they stopped the line: {counts.critical} critical, {counts.warning} warning, {counts.info} for information.
           </div>
         </div>
       </div>
@@ -247,7 +257,7 @@ function AlertsInner() {
                 <tr>
                   <th>{L("Severity")}</th>
                   <th>{L("Station")}</th>
-                  <th>Alert type</th>
+                  <th>What is happening</th>
                   <th>Value</th>
                   <th>{L("Detected")}</th>
                   <th>{L("Predicted failure")}</th>
@@ -266,15 +276,17 @@ function AlertsInner() {
                       <StationLink id={a.stationId} />
                     </td>
                     <td>
-                      <b>{a.title}</b>
-                      <div className="tiny muted mono">{a.rule}</div>
+                      <b>{alertHeadline(a)}</b>
+                      <div className="tiny muted">
+                        {a.title} · {a.rule}
+                      </div>
                     </td>
                     <td className="num">{a.value}</td>
                     <td>{fmtTime(a.detected)}</td>
                     <td>{a.predictedFailure ? fmtDateTime(a.predictedFailure) : "—"}</td>
                     <td className="small">{a.remainingLife ?? "—"}</td>
                     <td>
-                      <span className={`badge ${a.status === "resolved" ? "b-ok" : a.status === "acknowledged" ? "b-info" : "b-grey"}`}>{a.status}</span>
+                      <span className={`badge ${a.status === "resolved" ? "b-ok" : a.status === "acknowledged" ? "b-info" : "b-grey"}`}>{cap(a.status)}</span>
                     </td>
                     <td className="small">{a.assignee ?? "—"}</td>
                   </tr>
@@ -282,7 +294,7 @@ function AlertsInner() {
                 {!rows.length && (
                   <tr>
                     <td colSpan={9} className="empty">
-                      No alerts match. Run a scenario (▶ Scenario in the top bar) to see predictive alerts.
+                      Nothing to fix right now. Use “Play a scenario” in the left menu to see how an alert looks.
                     </td>
                   </tr>
                 )}

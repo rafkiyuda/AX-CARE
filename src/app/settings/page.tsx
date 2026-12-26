@@ -22,14 +22,14 @@ export default function SettingsPage() {
       <div className="page-head">
         <div>
           <h1>{t(sim.lang, "Settings")}</h1>
-          <div className="sub">Plant server configuration · changes apply immediately to the rules engine</div>
+          <div className="sub">Plan, AI, language and limits. Changes apply straight away.</div>
         </div>
       </div>
       <div className="grid g2">
         <Card title="Licence tier">
           <div className="col">
             {TIERS.map((x) => (
-              <label key={x} className="row" style={{ alignItems: "flex-start", cursor: "pointer" }}>
+              <label key={x} className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap", cursor: "pointer" }}>
                 <input type="radio" name="tier" checked={sim.tier === x} onChange={() => act((s) => (s.tier = x))} style={{ marginTop: 4 }} />
                 <div>
                   <b>{x}</b> <span className="tiny muted">· {TIER_INFO[x].price}</span>
@@ -46,7 +46,7 @@ export default function SettingsPage() {
             ) : ai.configured ? (
               <div className="col small">
                 <div>
-                  <span className="badge b-ok">● AI online</span> key set on the server (GEMINI_API_KEY)
+                  <span className="badge b-ok">AI online</span> key set on the server (GEMINI_API_KEY)
                 </div>
                 <div>
                   Copilot and shift report: <span className="mono">{ai.pro}</span>
@@ -59,7 +59,7 @@ export default function SettingsPage() {
             ) : (
               <div className="col small">
                 <div>
-                  <span className="badge b-grey">● AI offline – using templates</span>
+                  <span className="badge b-grey">AI offline, using templates</span>
                 </div>
                 <div className="muted">
                   Set <span className="mono">GEMINI_API_KEY</span> in <span className="mono">.env.local</span> and restart the server. Rules and statistics keep working without it.
@@ -87,7 +87,7 @@ export default function SettingsPage() {
                   <option value="10y">On-premise, 10 years (battery passport)</option>
                 </select>
               </label>
-              <div className="tiny muted">🔒 Runs on the plant server. Weld data never leaves the plant; only a compact snapshot goes to the AI when you ask it something.</div>
+              <div className="tiny muted">Runs on the plant server. Weld data never leaves the plant; only a compact snapshot goes to the AI when you ask it something.</div>
               <div className="row">
                 <button className="btn btn-sm" onClick={() => { resetSim(); ui.showToast("Demo reset to normal (S0)"); }}>
                   Reset demo data

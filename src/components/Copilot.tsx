@@ -7,6 +7,7 @@ import { createWorkOrder } from "@/lib/sim";
 import { act, getSim, useSim } from "@/lib/store";
 import { download, useUI } from "@/lib/ui";
 import { AIFooter, Markdown, VText, useNums } from "./ai";
+import { Icon } from "./icons";
 import { Drawer, MiniLock } from "./ui";
 
 type Msg =
@@ -50,7 +51,7 @@ function ChatBubble({ res, onAction }: { res: AIResult<ChatAnswer>; onAction: (a
           <div className="chips">
             {d.actions.map((a, i) => (
               <button key={i} className="btn btn-sm" onClick={() => onAction(a)}>
-                {a.type === "work_order" ? "🛠" : a.type === "open_station" ? "↗" : "→"} {a.label}
+                <Icon name={a.type === "work_order" ? "wrench" : "arrow"} size={14} /> {a.label}
               </button>
             ))}
           </div>
@@ -143,7 +144,7 @@ export function Copilot() {
       onClose={ui.closeCopilot}
       title={
         <div>
-          <h2>✦ AX CARE Copilot</h2>
+          <h2>Ask AX CARE</h2>
           <div className="tiny muted">
             Knows: {screenName(path)}
             {stationId ? ` · ${stationId}` : ""} · {full ? "full data (QUALITY+)" : "preview (CARE+)"}
@@ -184,7 +185,7 @@ export function Copilot() {
           {msgs.map((m, i) => (
             <div className="chat-msg" key={i}>
               {m.role === "user" && <div className="chat-user">{m.text}</div>}
-              {m.role === "pending" && <div className="muted small">✦ Thinking… (falls back to a template after 12 s)</div>}
+              {m.role === "pending" && <div className="muted small">Thinking…</div>}
               {m.role === "ai" && m.kind === "chat" && <ChatBubble res={m.res} onAction={onAction} />}
               {m.role === "ai" && m.kind === "report" && <ReportBubble res={m.res} />}
             </div>

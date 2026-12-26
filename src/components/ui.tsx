@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { TIERS, TIER_INFO, hasTier, type Tier } from "@/lib/config";
 import { act, useSim } from "@/lib/store";
 import { t } from "@/lib/i18n";
+import { LEVEL_LABEL, type Level } from "@/lib/plain";
+import { Icon } from "./icons";
 
 export function Card({ title, right, children, className = "", style }: { title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
@@ -41,18 +43,57 @@ export function Tip({ text, children }: { text: string; children: ReactNode }) {
   );
 }
 
+const STATUS_LABEL = { running: "Running", warning: "Watch", critical: "Act now" } as const;
+
 export function StatusBadge({ s }: { s: "running" | "warning" | "critical" }) {
   const sim = useSim();
   return (
     <span className={`badge b-${s}`}>
       <span className={`dot ${s}`} />
-      {t(sim.lang, s)}
+      {sim.lang === "KO" ? t(sim.lang, s) : STATUS_LABEL[s]}
     </span>
   );
 }
 
+export function LevelBadge({ l }: { l: Level }) {
+  return <span className={`badge ${l === "good" ? "b-ok" : l === "watch" ? "b-check" : "b-ng"}`}>{LEVEL_LABEL[l]}</span>;
+}
+
+/** One cell of the joined number strip. */
+export function Stat({ label, value, unit, foot, tip, hot }: { label: string; value: ReactNode; unit?: string; foot?: ReactNode; tip?: string; hot?: boolean }) {
+  return (
+    <div className={`stat ${hot ? "hot" : ""}`}>
+      <div className="label">
+        {tip ? (
+          <Tip text={tip}>
+            <span className="formula">{label}</span>
+          </Tip>
+        ) : (
+          label
+        )}
+      </div>
+      <div className="value">
+        {value}
+        {unit && <small>{unit}</small>}
+      </div>
+      {foot && <div className="foot">{foot}</div>}
+    </div>
+  );
+}
+
+/** Tiny "needs plan X" marker for one value. */
+export function Lock({ need }: { need: string }) {
+  return (
+    <span className="lock-pill">
+      <Icon name="lock" size={13} /> {need}
+    </span>
+  );
+}
+
+export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 export function SevBadge({ s }: { s: "info" | "warning" | "critical" }) {
-  return <span className={`badge b-${s}`}>{s}</span>;
+  return <span className={`badge b-${s}`}>{cap(s)}</span>;
 }
 
 export function VerdictBadge({ v }: { v: "OK" | "CHECK" | "NG" }) {
@@ -95,9 +136,11 @@ export function Sparkline({ data, lo, hi, width = 120, height = 30 }: { data: nu
   );
 }
 
-export function Progress({ pct, warn = 70, crit = 90 }: { pct: number; warn?: number; crit?: number }) {
+/** `good` flips the scale: a high value is healthy (machine health) instead of worn (parts). */
+export function Progress({ pct, warn = 70, crit = 90, good }: { pct: number; warn?: number; crit?: number; good?: boolean }) {
+  const cls = good ? (pct < 60 ? "crit" : pct < 80 ? "warn" : "") : pct >= crit ? "crit" : pct >= warn ? "warn" : "";
   return (
-    <div className={`progress ${pct >= crit ? "crit" : pct >= warn ? "warn" : ""}`}>
+    <div className={`progress ${cls}`}>
       <span style={{ width: `${Math.min(100, pct)}%` }} />
     </div>
   );
@@ -122,7 +165,7 @@ export function Gate({ need, children, title }: { need: Tier; children: ReactNod
       <div className="gate">
         <div className="gate-card">
           <div className="row">
-            <span className="badge b-navy">🔒 {need}</span>
+            <span className="badge b-navy"><Icon name="lock" size={12} /> {need}</span>
             <span className="muted small">Your licence: {sim.tier}</span>
           </div>
           <h2 style={{ marginTop: 10 }}>
@@ -153,8 +196,8 @@ export function Gate({ need, children, title }: { need: Tier; children: ReactNod
 export function MiniLock({ need, label }: { need: Tier; label: string }) {
   return (
     <div className="mini-lock">
-      🔒 {label}
-      <br />
+      <Icon name="lock" size={16} />
+      <div>{label}</div>
       <button className="link small" onClick={() => act((s) => (s.tier = need))}>
         Upgrade to {need}
       </button>
@@ -169,7 +212,7 @@ export function Modal({ title, onClose, children, footer }: { title: ReactNode; 
         <div className="drawer-h">
           <h2 style={{ flex: 1 }}>{title}</h2>
           <button className="x" onClick={onClose} aria-label="Close">
-            ×
+            <Icon name="x" size={18} />
           </button>
         </div>
         <div className="drawer-b">{children}</div>
@@ -187,7 +230,7 @@ export function Drawer({ title, onClose, children, footer, width }: { title: Rea
         <div className="drawer-h">
           <div style={{ flex: 1 }}>{title}</div>
           <button className="x" onClick={onClose} aria-label="Close">
-            ×
+            <Icon name="x" size={18} />
           </button>
         </div>
         <div className="drawer-b">{children}</div>

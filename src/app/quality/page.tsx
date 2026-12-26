@@ -7,6 +7,7 @@ import { effectiveVerdict, fmtDateTime, fmtTime, fmtTimeS, reinspect, searchWeld
 import { act, useSim } from "@/lib/store";
 import { download, useUI } from "@/lib/ui";
 import type { Sim, Weld } from "@/lib/types";
+import { Icon } from "@/components/icons";
 import { Card, Gate, StationLink, Tip, VerdictBadge } from "@/components/ui";
 
 const CSV_HEAD = "weldId,moduleId,cellId,stationId,ts,recipe,depthMm,gapMm,plasma,backRefl,score,verdict,cause,reinspected";
@@ -82,7 +83,7 @@ function ModuleView({ moduleId, welds, highlight }: { moduleId: string; welds: W
               ui.showToast(`${moduleId}.csv exported for the MES`);
             }}
           >
-            ⬇ CSV
+            <Icon name="download" size={14} /> CSV
           </button>
           <button
             className="btn btn-sm"
@@ -92,10 +93,10 @@ function ModuleView({ moduleId, welds, highlight }: { moduleId: string; welds: W
               ui.showToast(`${moduleId}.json exported for the MES`);
             }}
           >
-            ⬇ JSON
+            <Icon name="download" size={14} /> JSON
           </button>
           <button className="btn btn-sm btn-primary" onClick={() => certificate(sim, moduleId, sorted)}>
-            🖨 PDF certificate
+            <Icon name="print" size={14} /> PDF certificate
           </button>
         </div>
       }
@@ -306,10 +307,20 @@ export default function QualityPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>{t(sim.lang, "Quality")} & traceability</h1>
-          <div className="sub">
-            {sim.welds.length.toLocaleString("en-US")} weld records on the plant server · every weld scored 0–100 (OK ≥ 85 · CHECK 70–84 · NG &lt; 70)
-          </div>
+          <h1>{t(sim.lang, "Quality")}</h1>
+          <div className="sub">Every weld has its own record, so you can prove how each battery module was made.</div>
+        </div>
+        <span className="spacer" />
+        <div className="legend">
+          <span>
+            <i className="wsq OK" /> OK, score 85 or more
+          </span>
+          <span>
+            <i className="wsq CHECK" /> Check, 70 to 84
+          </span>
+          <span>
+            <i className="wsq NG" /> Failed, below 70
+          </span>
         </div>
       </div>
       <Gate need="QUALITY+" title="per-weld quality records">

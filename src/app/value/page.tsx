@@ -3,7 +3,7 @@ import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, T
 import { t } from "@/lib/i18n";
 import { costPerHourM, feeMonthM, fmtTime } from "@/lib/sim";
 import { act, useSim } from "@/lib/store";
-import { Card, Kpi, Tip } from "@/components/ui";
+import { Card, Stat, Tip } from "@/components/ui";
 
 const M = (x: number) => `₩${x.toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} M`;
 
@@ -28,24 +28,37 @@ export default function ValuePage() {
       <div className="page-head">
         <div>
           <h1>{t(sim.lang, "Value report")}</h1>
-          <div className="sub">Buyer view · what the AX CARE subscription returned against its fee · hover any number for its formula</div>
+          <div className="sub">What the AX CARE subscription saved, compared with its fee. Hover an underlined number to see its formula.</div>
         </div>
       </div>
-      <div className="grid g4">
-        <Kpi
+      <section className={`hero ${total >= feeTotal ? "hero-good" : "hero-watch"} hero-value`}>
+        <div style={{ flex: 1, minWidth: 280 }}>
+          <div className="big num">{(total / feeTotal).toFixed(1)}×</div>
+          <h2>{total >= feeTotal ? "The service saved more than it cost" : "The service has not paid for itself yet"}</h2>
+          <p>
+            {M(total)} saved for a fee of {M(feeTotal)} in {rows.length} months. Based on sample data and the assumptions below.
+          </p>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/art/report.webp" alt="" />
+      </section>
+      <div className="stats">
+        <Stat
+          hot
           label="Downtime avoided (contract)"
           value={rows.reduce((s, r) => s + r.downtimeH, 0).toFixed(1)}
           unit="h"
           tip={"Σ hours avoided per resolved alert, estimated by alert type\n(e.g. window 3 h, power drift 6 h, chiller 5 h)"}
           foot={`${cur.downtimeH.toFixed(1)} h in ${cur.label}`}
         />
-        <Kpi label="NG welds avoided" value={rows.reduce((s, r) => s + r.ngAvoided, 0).toLocaleString("en-US")} tip={"Σ NG welds avoided per resolved alert, estimated by alert type"} foot={`${cur.ngAvoided} in ${cur.label}`} />
-        <Kpi label="Parts delivered" value={parts} foot="Windows, nozzles, filters" />
-        <Kpi
-          label="Value vs fee (contract to date)"
-          value={`${(total / feeTotal).toFixed(1)}×`}
-          tip={`Σ monthly value / Σ monthly fee\n= ${M(total)} / ${M(feeTotal)}`}
-          foot={`${M(total)} value · ${M(feeTotal)} fee`}
+        <Stat label="NG welds avoided" value={rows.reduce((s, r) => s + r.ngAvoided, 0).toLocaleString("en-US")} tip={"Σ NG welds avoided per resolved alert, estimated by alert type"} foot={`${cur.ngAvoided} in ${cur.label}`} />
+        <Stat label="Parts delivered" value={parts} foot="Windows, nozzles, filters" />
+        <Stat
+          label="Saved after the fee"
+          value={`₩${Math.round(total - feeTotal).toLocaleString("en-US")}`}
+          unit="M"
+          tip={`Σ monthly value − Σ monthly fee\n= ${M(total)} − ${M(feeTotal)}`}
+          foot="Contract to date"
         />
       </div>
 

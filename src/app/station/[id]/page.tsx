@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { explainAlert, type AIResult } from "@/lib/ai";
 import { hasTier } from "@/lib/config";
 import { t } from "@/lib/i18n";
@@ -9,9 +9,12 @@ import { DAY, H, createWorkOrder, fmtTime, histGlobal, orderText, partName, requ
 import { act, getSim, useSim } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import type { ExplainResult, Station } from "@/lib/types";
+import { partStates, stationStory } from "@/lib/plain";
 import { ForecastChart, SignalChart } from "@/components/charts";
 import { ExplainView } from "@/components/ExplainView";
-import { Card, MiniLock, Progress, StatusBadge, Tip } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { MachineDiagram } from "@/components/MachineDiagram";
+import { Card, Lock, MiniLock, Progress, Stat, StatusBadge, Tip } from "@/components/ui";
 
 function RulCards({ st }: { st: Station }) {
   const sim = useSim();
@@ -77,6 +80,7 @@ export default function StationPage() {
   const ui = useUI();
   const router = useRouter();
   const params = useParams<{ id: string }>();
+  const [tab, setTab] = useState<"summary" | "signals">("summary");
   const [mode, setMode] = useState<"live" | "hist">("live");
   const [explain, setExplain] = useState<AIResult<ExplainResult> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +95,9 @@ export default function StationPage() {
   const data = (mode === "live" ? live : histGlobal(st, sim)) as unknown as { t: number; [k: string]: number }[];
   const long = mode === "hist";
   const openAlert = sim.alerts.find((a) => a.stationId === st.id && a.status !== "resolved");
-  const trend = st.anomalyTrend > 2 ? "▲" : st.anomalyTrend < -2 ? "▼" : "▶";
+  const trend = st.anomalyTrend > 2 ? "up" : st.anomalyTrend < -2 ? "down" : null;
+  const story = stationStory(sim, st);
+  const parts = partStates(sim, st);
   const cons = sim.consumables.filter((c) => c.stationId === st.id);
 
   async function onExplain() {
@@ -109,93 +115,144 @@ export default function StationPage() {
     setBusy(false);
   }
 
+  const locked = (need: string, on: boolean, node: ReactNode) => (
+    <>
+      {node}
+      {!on && <Lock need={need} />}
+    </>
+  );
+
   return (
     <div className="page">
-      <div className="row" style={{ marginBottom: 12, gap: 6 }}>
+      <div className="page-head">
+        <div>
+          <div className="row" style={{ gap: 12 }}>
+            <h1>{st.id}</h1>
+            <StatusBadge s={st.status} />
+          </div>
+          <div className="sub">
+            {st.laser} · {st.joint} joint · recipe <span className="mono">{st.recipe}</span>
+          </div>
+        </div>
+        <span className="spacer" />
+        <button className="btn" disabled={!carePlus || busy} onClick={onExplain}>
+          {locked("CARE+", carePlus, <><Icon name="spark" size={16} /> {busy ? "Explaining…" : L("Explain with AI")}</>)}
+        </button>
+        <button
+          className="btn"
+          disabled={!quality}
+          onClick={() => {
+            const wo = act((s) => requestDoe(s, st.id));
+            ui.showToast(`DOE re-tune requested from the AXBIS L.A.C. (${wo.id})`);
+          }}
+        >
+          {locked("QUALITY+", quality, <><Icon name="flask" size={16} /> {L("Request DOE re-tune")}</>)}
+        </button>
+        <button
+          className="btn btn-primary"
+          disabled={!care}
+          onClick={() => {
+            const wo = act((s) => createWorkOrder(s, st.id));
+            ui.showToast(`${wo.id} created. See Service & parts.`);
+          }}
+        >
+          {locked("CARE", care, <><Icon name="wrench" size={16} /> {L("Create work order")}</>)}
+        </button>
+      </div>
+
+      <nav className="picker" aria-label="Choose a station">
         {sim.stations.map((s) => (
-          <Link key={s.id} href={`/station/${s.id}`} className={`btn btn-sm ${s.id === st.id ? "btn-primary" : ""}`}>
+          <Link key={s.id} href={`/station/${s.id}`} className={s.id === st.id ? "on" : ""}>
             <span className={`dot ${s.status}`} /> {s.id}
           </Link>
         ))}
-      </div>
+      </nav>
 
-      <div className="card" style={{ marginBottom: 14 }}>
-        <div className="row" style={{ gap: 18 }}>
-          <div>
-            <h1>{st.id}</h1>
-            <div className="small muted">
-              {st.laser} · {st.joint} joint · recipe <span className="mono">{st.recipe}</span>
-            </div>
-          </div>
-          <StatusBadge s={st.status} />
-          <div>
-            <div className="tiny muted">{L("Anomaly score")}</div>
-            {carePlus ? (
-              <div style={{ fontSize: 24, fontWeight: 700 }} className="num">
-                {Math.round(st.anomaly)} <span style={{ fontSize: 15, color: st.anomalyTrend > 2 ? "var(--red)" : "var(--ink-3)" }}>{trend}</span>
-                <span className="small muted" style={{ fontWeight: 500 }}> driven by {st.driver}</span>
-              </div>
-            ) : (
-              <span className="small muted">🔒 CARE+</span>
-            )}
-          </div>
-          <div>
-            <div className="tiny muted">{L("Health")}</div>
-            <div style={{ fontSize: 24, fontWeight: 700 }} className="num">
-              {st.health}%
-            </div>
-          </div>
-          <div>
-            <div className="tiny muted">Laser-on hours since service</div>
-            <div style={{ fontSize: 18, fontWeight: 650 }} className="num">
-              {Math.round(st.laserHours).toLocaleString("en-US")} h
-            </div>
-          </div>
-          <span className="spacer" />
-          <div className="row">
-            <button className="btn" disabled={!carePlus || busy} onClick={onExplain} title={carePlus ? "" : "CARE+"}>
-              ✦ {busy ? "Explaining…" : L("Explain with AI")} {!carePlus && "🔒"}
-            </button>
-            <button
-              className="btn btn-primary"
-              disabled={!care}
-              onClick={() => {
-                const wo = act((s) => createWorkOrder(s, st.id));
-                ui.showToast(`${wo.id} created – see Service & parts`);
-              }}
-            >
-              🛠 {L("Create work order")} {!care && "🔒"}
-            </button>
-            <button
-              className="btn"
-              disabled={!quality}
-              onClick={() => {
-                const wo = act((s) => requestDoe(s, st.id));
-                ui.showToast(`DOE re-tune requested from the AXBIS L.A.C. (${wo.id})`);
-              }}
-            >
-              ⚗ {L("Request DOE re-tune")} {!quality && "🔒"}
-            </button>
-          </div>
+      {explain && (
+        <div style={{ marginBottom: 18 }}>
+          <ExplainView res={explain} />
         </div>
-        {openAlert && carePlus && (
-          <div className="row small" style={{ marginTop: 10, background: openAlert.severity === "critical" ? "var(--red-bg)" : "var(--amber-bg)", padding: "6px 10px", borderRadius: 7 }}>
-            <b>{openAlert.title}</b> · {openAlert.rule} · now {openAlert.value}
-            {openAlert.remainingLife && <> · {openAlert.remainingLife}</>}
-            <span className="spacer" />
-            <button className="link" onClick={() => router.push(`/alerts?id=${openAlert.id}`)}>
-              Open alert →
-            </button>
-          </div>
-        )}
-        {explain && (
-          <div style={{ marginTop: 12 }}>
-            <ExplainView res={explain} />
-          </div>
-        )}
+      )}
+
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "summary"} className={tab === "summary" ? "on" : ""} onClick={() => setTab("summary")}>
+          Summary
+        </button>
+        <button role="tab" aria-selected={tab === "signals"} className={tab === "signals" ? "on" : ""} onClick={() => setTab("signals")}>
+          Live signals
+        </button>
       </div>
 
-      <div className="grid g-2-1">
+      {tab === "summary" ? (
+        <>
+          <section className={`card machine-card ${st.status}`}>
+            <div className="machine-h">
+              <div style={{ flex: 1, minWidth: 260 }}>
+                <h2>{story.title}</h2>
+                <p>{story.body}</p>
+              </div>
+              {story.alert && (
+                <button className="btn btn-primary" onClick={() => router.push(`/alerts?id=${story.alert!.id}`)}>
+                  See what to do <Icon name="arrow" size={16} />
+                </button>
+              )}
+            </div>
+            <MachineDiagram parts={parts} />
+          </section>
+
+          <div className="stats">
+            <Stat label={L("Health")} value={st.health} unit="%" foot="100% means like new" hot />
+            <Stat
+              label={L("Anomaly score")}
+              value={
+                carePlus ? (
+                  <>
+                    {Math.round(st.anomaly)}
+                    {trend && <Icon name={trend} size={20} style={{ color: trend === "up" ? "var(--red)" : "var(--green)", marginLeft: 4 }} />}
+                  </>
+                ) : (
+                  <Lock need="CARE+" />
+                )
+              }
+              foot={carePlus ? (st.anomaly > 40 ? `Mostly from ${st.driver}` : "Normal is below 40") : "How unusual the signals look"}
+            />
+            <Stat label="Laser-on hours since service" value={Math.round(st.laserHours).toLocaleString("en-US")} unit="h" foot={`Service due at ${th.hoursWarn.toLocaleString("en-US")} h`} />
+            <Stat label="Welds today" value={st.today.n.toLocaleString("en-US")} foot={`${st.today.check} to check · ${st.today.ng} failed`} />
+          </div>
+
+          <div className="grid g2">
+            {carePlus ? <RulCards st={st} /> : <MiniLock need="CARE+" label="Remaining-life forecast for the protective window and laser source" />}
+          <Card title={L("Last 20 welds")} right={<Link href="/quality" className="link small">Quality records <Icon name="arrow" size={14} /></Link>}>
+              <div className="weld-strip">
+                {st.recent.slice(-20).map((w) => (
+                  <Tip key={w.weldId} text={`${w.weldId} · ${w.moduleId}\nDepth ${w.depthMm.toFixed(3)} mm · gap ${w.gapMm.toFixed(3)} mm\nScore ${w.score} · ${w.verdict}${w.cause ? ` (${w.cause})` : ""}\n${fmtTime(w.ts)}`}>
+                    <div className={`wsq ${w.verdict}`} />
+                  </Tip>
+                ))}
+              </div>
+              <div className="tiny muted" style={{ marginTop: 6 }}>
+                Today: {st.today.n.toLocaleString("en-US")} welds · {st.today.check} CHECK · {st.today.ng} NG · module {st.recent[st.recent.length - 1]?.moduleId}
+              </div>
+            </Card>
+            <Card title={L("Consumables")}>
+              <table className="t">
+                <tbody>
+                  {cons.map((c) => (
+                    <tr key={c.id}>
+                      <td>{partName(c.part)}</td>
+                      <td style={{ width: 90 }}>
+                        <Progress pct={c.used} warn={70} crit={th.reorderPct} />
+                      </td>
+                      <td className="num">{Math.round(c.used)}%</td>
+                      <td className="small muted">{care ? orderText(c) : <Lock need="CARE" />}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+        </>
+      ) : (
         <Card
           title="Live signals"
           right={
@@ -209,7 +266,7 @@ export default function StationPage() {
             </div>
           }
         >
-          <div className="col" style={{ gap: 4 }}>
+          <div className="col" style={{ gap: 14 }}>
             <SignalChart data={data} dataKey="power" label="Laser power (LPM)" unit="% of setpoint" domain={[94, 102]} decimals={1} long={long} target={100}
               bands={[{ from: th.powerCrit, to: th.powerWarn, kind: "warn" }, { from: 90, to: th.powerCrit, kind: "crit" }]} />
             <SignalChart data={data} dataKey="pgm" label="Protective window (PGM)" unit="% contamination" domain={[0, 100]} decimals={1} long={long}
@@ -226,39 +283,7 @@ export default function StationPage() {
             {(st.recent[st.recent.length - 1]?.gapMm ?? 0).toFixed(3)} mm
           </div>
         </Card>
-
-        <div className="col" style={{ gap: 14 }}>
-          {carePlus ? <RulCards st={st} /> : <MiniLock need="CARE+" label="Remaining-life forecast for the protective window and laser source" />}
-          <Card title={L("Last 20 welds")} right={<Link href="/quality" className="link small">Quality records →</Link>}>
-            <div className="weld-strip">
-              {st.recent.slice(-20).map((w) => (
-                <Tip key={w.weldId} text={`${w.weldId} · ${w.moduleId}\nDepth ${w.depthMm.toFixed(3)} mm · gap ${w.gapMm.toFixed(3)} mm\nScore ${w.score} · ${w.verdict}${w.cause ? ` (${w.cause})` : ""}\n${fmtTime(w.ts)}`}>
-                  <div className={`wsq ${w.verdict}`} />
-                </Tip>
-              ))}
-            </div>
-            <div className="tiny muted" style={{ marginTop: 6 }}>
-              Today: {st.today.n.toLocaleString("en-US")} welds · {st.today.check} CHECK · {st.today.ng} NG · module {st.recent[st.recent.length - 1]?.moduleId}
-            </div>
-          </Card>
-          <Card title={L("Consumables")}>
-            <table className="t">
-              <tbody>
-                {cons.map((c) => (
-                  <tr key={c.id}>
-                    <td>{partName(c.part)}</td>
-                    <td style={{ width: 90 }}>
-                      <Progress pct={c.used} warn={70} crit={th.reorderPct} />
-                    </td>
-                    <td className="num">{Math.round(c.used)}%</td>
-                    <td className="small muted">{care ? orderText(c) : "🔒 CARE"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
